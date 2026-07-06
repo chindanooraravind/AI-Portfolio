@@ -1,0 +1,5 @@
+A dispute claim covers duplicate charges, wrong amounts, and merchant errors.
+Dispute claims must be filed within 120 days of the transaction date.
+Customers will receive a written resolution within 30 days of filing.
+Merchants are notified within 5 business days of a dispute being opened.
+Refunds for valid disputes are processed within 3 to 5 business days.

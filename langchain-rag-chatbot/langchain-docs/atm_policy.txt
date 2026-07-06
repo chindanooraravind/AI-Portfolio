@@ -1,0 +1,5 @@
+ATM claims cover cash not dispensed, partial dispense, and card retention.
+ATM dispute must be filed within 10 business days of the transaction.
+Provisional credit for ATM claims is issued within 5 business days.
+Customer must provide ATM location, date, time, and amount for the claim.
+ATM transaction logs are reviewed as part of the investigation process.
