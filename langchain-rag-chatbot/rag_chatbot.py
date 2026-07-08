@@ -58,7 +58,7 @@ def get_claim_status(claim_id: str) -> str:
         "99999": "Resolved — Denied. Transaction verified as authorized",
     }
     return mock_data.get(claim_id,f"claim id {claim_id} not found in system")
-
+@tool
 def get_customer_claims(customer_id: str) -> str:
     """Get all claims associated with a customer ID.
     Use this when user asks to list or view all claims for a customer."""
@@ -136,8 +136,13 @@ while True:
         tool_name = tool_call["name"]
         tool_args = tool_call["args"]
 
+        print(f"DEBUG tool_name from LLM: '{tool_name}'")
+        print(f"DEBUG all tools: {[(t.name, hasattr(t, 'name')) for t in tools]}")
+
+
         # step 3 - Find the right tool and run
         tool_map = {t.name: t for t in tools if hasattr(t, 'name')}
+        print(f"DEBUG tool_map keys: {list(tool_map.keys())}")
         tool_result = tool_map[tool_name].invoke(tool_args)
 
         # step 4 - pass result back to LLM for final answer
