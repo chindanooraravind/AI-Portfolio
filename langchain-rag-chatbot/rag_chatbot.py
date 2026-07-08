@@ -3,9 +3,10 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_community.vectorstores import FAISS
 from langchain_ollama import OllamaEmbeddings, ChatOllama
 from langchain_core.prompts import ChatPromptTemplate,MessagesPlaceholder
-from langchain_core.messages import HumanMessage,AIMessage
+from langchain_core.messages import HumanMessage,AIMessage,ToolMessage
 from langchain_core.runnables import RunnablePassthrough
 from langchain_core.output_parsers import StrOutputParser
+from langchain_core.tools import tool
 import os
 
 # Load docs
@@ -42,9 +43,38 @@ else:
 #-- ------ Retriever (MMR)---
 retriever = vectorstore.as_retriever(search_type='mmr',search_kwargs={"k":3,"fetch_K":8}) 
 
-
 # LLM
-llm = ChatOllama(model="llama3", temperature=0)
+llm = ChatOllama(model="llama3.2", temperature=0)
+
+# Tool definition and calling it
+@tool
+def get_claim_status(claim_id: str) -> str:
+    """Get the current status of a debit card claim by claim id. 
+    Use this when the user asks about a specific claim status or claim id."""
+    mock_data={
+        "12345":"Under Investigation - proivsional credit issued on Jun 25",
+        "67890": "Resolved — Approved. Final credit posted on Jul 01",
+        "11111": "Pending Review — Awaiting customer documents",
+        "99999": "Resolved — Denied. Transaction verified as authorized",
+    }
+    return mock_data.get(claim_id,f"claim id {claim_id} not found in system")
+
+def get_customer_claims(customer_id: str) -> str:
+    """Get all claims associated with a customer ID.
+    Use this when user asks to list or view all claims for a customer."""
+    mock_data = {
+        "CUST001": ["12345 - Fraud - Under Investigation",
+                    "67890 - Dispute - Resolved"],
+        "CUST002": ["11111 - ATM - Pending Review"],
+    }
+    claims=mock_data.get(customer_id,[])
+    if not claims:
+        return f"No Claims found for customer {customer_id}"
+    return f"claims for {customer_id}:\n"+ "\n".join(claims)
+
+tools =[get_claim_status,get_customer_claims]
+# Binding tools to LLM
+llm_with_tools = llm.bind_tools(tools)
 
 # -- prompt with chat history
 prompt = ChatPromptTemplate.from_messages([
@@ -91,13 +121,61 @@ while True:
     query = input("Ask: ")
     if query.lower() in ["exit", "quit"]:
         break
-    #debug_chain(query)
-    response=chain.invoke({
-        "question":query,
-        "chat_history":chat_history
-    })
-    print(f"\nAnswer:{response}\n")
+
+    #step 1 : LLM decides - tool call or direct name ?
+    response=llm_with_tools.invoke([
+        *chat_history,
+        {"role":"user","content":query}
+    ])
+    # step 2 : Did LLM call a tool?
+    if response.tool_calls:
+        print(f"\n[Tool called: {response.tool_calls[0]['name']}]")
+
+        #step 3: Execute the tool
+        tool_call = response.tool_calls[0]
+        tool_name = tool_call["name"]
+        tool_args = tool_call["args"]
+
+        # step 3 - Find the right tool and run
+        tool_map = {t.name: t for t in tools if hasattr(t, 'name')}
+        tool_result = tool_map[tool_name].invoke(tool_args)
+
+        # step 4 - pass result back to LLM for final answer
+
+        final_response = llm_with_tools.invoke([
+            *chat_history,
+            {"role":"user","content":query},
+            response,
+            ToolMessage(content=tool_result, tool_call_id=tool_call["id"])
+        ])
+        answer=final_response.content
+    else:
+        answer=chain.invoke({
+            "question":query,
+            "chat_history":chat_history
+        })
+
+    print(f"\nAnswer : {answer}\n")
+
+    #udpate memory
 
     chat_history.append(HumanMessage(content=query))
-    chat_history.append(AIMessage(content=response))
+    chat_history.append(AIMessage(content=answer))
+
+
+
+
+
+
+
+
+    # #debug_chain(query)
+    # response=chain.invoke({
+    #     "question":query,
+    #     "chat_history":chat_history
+    # })
+    # print(f"\nAnswer:{response}\n")
+
+    # chat_history.append(HumanMessage(content=query))
+    # chat_history.append(AIMessage(content=response))
     
